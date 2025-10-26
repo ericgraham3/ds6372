@@ -1,0 +1,86 @@
+---
+title: "Unit 3 Homework"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Exercise 1: Conceptual Questions
+
+## a. 
+
+A bootstrapped random sample is a sample that is reconstructed from an original sample, using sampling with replacement. For example, you can take a dataset of four observations and create a bootstrapped sample of four by randomly selecting four observations from the original dataset with the possibility of selecting the same observation multiple times.
+
+## b. 
+
+A bootstrapped random sample is useful for estimating statistics of interest and confidence intervals from the original sample, even if the original sample doesn't meet the assumptions that would normally be required for statistical analysis. This is also true of linear regression: bootstrapping can enable you to construct condfidence intervals on coefficients without the need for normality or homoscedasticity, and it's an essential element of bagging (and including random forests).
+
+## c. 
+
+Ensembling is a general term for predictive methods that use multiple models, and bagging is a type of ensembling that uses bootstrapped samples to create multiple models and aggregate their predictions. 
+
+# Exercise 1:  Estimating Percentiles
+
+```{r ,echo=F}
+library(ggplot2)
+set.seed(1234)
+price<-sample(diamonds$price,500)
+hist(price,xlab="Price",main="")
+```
+
+```{r}
+library(boot)
+set.seed(1234)
+
+percentile_fun = function(x,i){quantile (x[i],probs=.9)}
+
+price = sample(diamonds$price,500)
+boot_price = boot(price, statistic=percentile_fun, R=10000)
+
+boot_price
+
+boot.ci(boot_price, type = "perc")
+```
+
+Based on 10000 bootstrapped samples of the 90th percentile values taken from the sample of 500 diamond prices, we are 95% confident that the true 90th percentile of diamond prices in the population is between $8,643 and $10,725.
+
+# Exercise 2: Regression
+
+```{r}
+library(GGally)
+golf<-read.csv("GolfData2.csv")
+names(golf)
+#Getting fancy
+lowerFn <- function(data, mapping, method = "lm", ...) {
+  p <- ggplot(data = data, mapping = mapping) +
+    geom_point(colour = "blue",size=.2) +
+    geom_smooth(method = loess, color = "red", ...)
+  p
+}
+
+
+ggpairs(golf[,c(2:7,11)],lower=list(continuous=lowerFn),progress = F)
+
+```
+
+## 2a.
+
+In lieu of applying a log-transformation on the response variable (average winnings), we can instead use a bootstrapped linear regression model to estimate the coefficients and confidence intervals.
+
+```{r}
+library(lmboot)
+boot.p = paired.boot(AvgWinnings ~ Age + AvgDrive + DriveAcc + Greens + AvgPutts + Save, data = golf, B = 10000, seed = 1234)
+
+ci = t(apply(boot.p$bootEstParam, 2, quantile, probs = c(0.025, 0.975)))
+print(ci)
+```
+
+Based on 10000 bootstrapped samples from the golf dataset, we are 95% confident that for each 1 unit increase in Greens score, a golfer's average winnings increase by approximately $5,724 to $12,652, holding all other factors constant.
+
+## 2b.
+
+Golf isn't my area of domain expertise, but at the professional level the average number of putts per round is fairly consistent: at that level, being able to shave one putt off your score is a big improvement, and if a golfer crashes out and has a bad day, it can have a massive negative impact on their tournament performance (and hence, average winnings). My best guess is that the coefficient is so impactful precisely because it is an important element of the game with an outsized impact on one's ability to win. 

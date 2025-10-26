@@ -1,0 +1,140 @@
+---
+title: "Unit 3 Pre-Live"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: word_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Discussion 1:  Bootstrap intervals
+
+```{r}
+med.fun<-function(x,i){median(x[i])}
+generic.data<-c(18,10,16,14)
+median(generic.data)
+index<-c(4,3,1,3)
+generic.data[index]
+median(generic.data[index])
+med.fun(generic.data,index)
+```
+
+## 1a
+
+In this example bootstrap code, "i" is the index position of the data points in the dataset "x" which is passed to the function. We can pass any dataset "x" to our function and it will return the median of the values found at whatever index positions "i" we pass with it. So in the example, when we pass generic.data and our index list of 4,3,1,3 to the function, it returns the median of the values at those index positions. The median of the values at those index positions is 16. This is different from the median of the entire dataset, which is 15. This illustrates how "sample with replacement" works, which is a fundamental component of bootstrapping.
+
+## 1b
+
+```{r}
+library(boot)
+data<-rgamma(100,2,scale=5)
+hist(data)
+#mean(data)
+#median(data)
+
+#Performing Bootstap
+med.boot<-boot(data,med.fun,R=2000)
+#sd(med.boot$t) #SE from bootstrap
+
+#Obtain CI's : Basic is "Empirical"
+boot.ci(med.boot,conf=0.95,type=c("perc","basic","bca"))
+
+```
+
+The above sample code provides a template for how to implement bootstrap to create sampling distributions and confidence intervals for other statistics of interest. I modified this code to bootstrap confidence intervals for standard deviation and interquartile range.
+
+```{r}
+sd.fun = function(x,i){sd(x[i])}
+sd.boot = boot(data,sd.fun,R=2000)
+boot.ci(sd.boot, conf = 0.95, type = c("perc", "basic", "bca"))
+
+iqr.fun = function(x,i){IQR(x[i])}
+iqr.boot = boot(data,iqr.fun,R=2000)
+boot.ci(iqr.boot, conf = 0.95, type = c("perc", "basic", "bca"))
+```
+
+## 1c
+
+```{r}
+n<-length(data)
+Lower<-sqrt((n-1)*var(data)/qchisq(.05/2,n-1,lower.tail=F))
+Upper<-sqrt((n-1)*var(data)/qchisq(.05/2,n-1,lower.tail=T))
+c(Lower,Upper)
+```
+
+The confidence intervals defined by the chi-square method are more narrow than those defined by the bootstrap method: it seems that the bootstrap method is more conservative to compensate for the sampling method.
+
+# Discussion 2:  Bootstrap for Regression
+
+## 2a
+
+```{r}
+set.seed(1234)
+x<-runif(100,5,20)
+sds<- (x-25)^2/15
+y<-c()
+for (i in 1:length(x)){
+y[i]<-10+5*x[i]+rnorm(1,mean=0,sd=sds[i])
+}
+
+plot(x,y,main="Original Sample")
+
+```
+
+The plot of the original x and y values shows that variance is greater for y as x decreases. We can attempt a log transformation of the response values to see if that helps. 
+
+```{r}
+log_y = log(y)
+plot(x,log_y,main="Sample with Log-Transformed Response Variable")
+```
+
+Unfortunately, we see a similar trend in the log-transformed y values: the variance of y is still greater for lower values of x.
+
+## 2b
+
+```{r}
+library(lmboot)
+
+#PAIRED BOOTSTRAP
+boot.p<-paired.boot(y~x,B=1000,seed=1234)
+t(apply(boot.p$bootEstParam,2,quantile,probs=c(.025,.975)))
+
+
+#RESITUAL BOOTSTRAP
+boot.res<-residual.boot(y~x,B=1000,seed=1234)
+t(apply(boot.res$bootEstParam,2,quantile,probs=c(.025,.975)))
+
+
+#Traditional MLR
+confint(lm(y~x))
+```
+
+The only notable difference among the results for the three bootstrap method is that the confidence interval for the intercept is much wider using the paired bootstrap method. It's given in the question that constant variance isn't met, and the paired bootstrap method is the preferred way to handle this, but I am struggling to understand why. I'm struggling with applying bootstrap to MLR in general, so I'm really looking forward to the live session tonight!
+
+# Discussion 3: Boostrap Regression When Incorrectly Modeling the Trend
+
+```{r}
+set.seed(1234)
+x<-runif(50,5,20)
+y<-c()
+for (i in 1:length(x)){
+y[i]<-810-20*x[i]+4*(x[i]-8)^2+rnorm(1,mean=0,sd=40)
+}
+
+plot(x,y,main="Original Sample")
+
+```
+
+```{r}
+#PAIRED BOOTSTRAP
+boot.p<-paired.boot(y~poly(x,2),B=1000,seed=1234)
+t(apply(boot.p$bootEstParam,2,quantile,probs=c(.025,.975)))
+
+
+#Traditional MLR
+confint(lm(y~poly(x,2)))
+```
+
+We know that the underlying data was generated with a quadratic relationship, and erroneously fit a linear model to the data. The traditional MLR confidence intervals are tighter, which I think exposes a problem with using them when the model is so far off from the true relationship. The looser confidence intervals from the bootstrap account for uncertainty, but I'm having a hard time understanding when I would use them. This makes me worry that if I mis-fit a model I might have false confidence about my conclusions, but how would I know I was mis-fitting the model?

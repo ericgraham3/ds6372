@@ -1,0 +1,128 @@
+---
+title: "Unit 1 Pre-Live Assignment"
+author: "MSDS 6372: Jacob Turner"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Discussion 1
+What is the fundamental difference between parametric and nonparametric models?  Did any of the embedded questions throughout the synchronous material give you problems?  If so which ones? Try to articulate what is troubling you.
+
+## Discussion 2
+For this discussion, let us read in the Advertising data set discussed in the unit 1 videos.  The packages here are for the KNN fitting as well as graphical presentations.  Please note that if you are a Mac user, the `rgl` package requires an additional download of Xquart before proceeding.  This is not an R package but can be found at [Xquartz](https://www.xquartz.org).
+```{r Adver}
+library(rgl) ##For mac users you may need to download Xquartz before the 3d plots will run.
+knitr::knit_hooks$set(webgl=hook_webgl)
+library(FNN)
+setwd("~/Desktop")
+Adver<-read.csv("Advertising.csv",header=T)
+head(Adver)
+```
+The following code chunk presents a simple, additive MLR fit by way of a 3D scatter plot similar to the unit 1 videos.  Note the graphs may show up only when you knit the document.
+```{r MLR, webgl=TRUE}
+simple.fit<-lm(sales~TV+radio,data=Adver)
+plot3d(Adver$TV,Adver$radio,Adver$sales,xlab="TV",ylab="Radio",zlab="Sales")
+surface3d(0:300,0:50,outer(0:300,0:50,function(x,y) {2.92+.04575*x+.18799*y}),alpha=.4)
+
+```
+
+Next we have a $knn$ model with $k=5$.
+```{r knn, webgl=TRUE}
+predictors<-data.frame(TV=rep(0:300,51),radio=rep(0:50,each=301)) #Grid of points instead of using outer function previously
+knn5<-knn.reg(Adver[,2:3],test=predictors,y=Adver$sales,k=5)
+pred.surface<-matrix(knn5$pred,301,51)
+plot3d(Adver$TV,Adver$radio,Adver$sales,xlab="TV",ylab="Radio",zlab="Sales")
+surface3d(0:300,0:50,pred.surface,alpha=.4)
+
+```
+  
+Compare the MLR fit to additional KNN models changing $k=5$ to $k=2,10, 30$.  Summarize your findings.
+
+## Discussion 3: Sex Discimination
+The following data set was obtained during a sex discrimination case involving a bank in the 1960's and 1970's.  There are 93 employees who were hired during this time.  I've provide a few graphs to explore the data set as well. For this exercise, the response is their base salary upon being hired and we will ignore what their salary was as of March 1975.
+
+```{r}
+library(Sleuth3)
+library(ggplot2)
+library(gridExtra)
+head(case1202)
+p1<-ggplot(data=case1202,aes(x=Age,y=Bsal,colour=Sex))+geom_point()
+p2<-ggplot(data=case1202,aes(x=Educ,y=Bsal,colour=Sex))+geom_point()
+p3<-ggplot(data=case1202,aes(x=Exper,y=Bsal,colour=Sex))+geom_point()
+#grid.arrange(p1,p2,p3,nrow=1)
+p1
+p2
+p3
+```
+
+1. Using the provided graphs, do any of the predictor variables look like they are confounded with Sex?  That is, is there any strong associate between Sex status and the other predictor variables?  
+2. Use the `lm` function to fit a regression model to baseline salary with Sex, Education, Experience, and Age in the model.  Store this regression model and use the `plot` function to examine the residuals.  Comment on the validity of this model in terms of the assumptions of MLR. The code should look similar to the following.  You can modify as necessary.
+```{r, eval=F}
+mymodel<-lm(Bsal~Sex+Age,data=case1202)
+par(mfrow=c(2,2))
+plot(mymodel)
+par(mfrow=c(1,1))
+```
+3. Use the `summary` function to obtain the regression coefficients of your model.  Interpret the regression coefficient corresponding to the sex variable.  What is the result of the test suggesting in regards to the ultimate goal of the study which is to determine if there is evidence of sexual discrimination?
+
+4. Try rerunning the previous ggplots but adding a `+geom_smooth` at the end of each.  What does this do graphically?  Does it suggest we should do anything to perhaps better fit our model?
+
+5. Think about any additional comments or questions that you have for your instructor.
+
+
+## Discussion 4: Vitamin C
+The following data set is a study investigating the tooth growth of guinea pigs based on three different dosage levels of vitamin C supplement (pill) or orange juice. The key question is whether there are differences in average tooth growth between the two approaches to giving the rodents vitamin C and whether dosage has anything to do with it as well.
+```{r}
+newTooth<-ToothGrowth
+newTooth$dose<-factor(newTooth$dose)
+head(newTooth)
+```
+
+Since both of these variables are categorical, lets take a look at some boxplots.
+```{r}
+ggplot(data=newTooth,aes(x=dose,y=len,colour=supp))+geom_boxplot()
+```
+
+1. Based on the boxplots do you believe that an MLR model with `dose` and `supp` is all that is needed or should an interaction term also be needed as well?
+
+2. The following code chunk runs a regression model with an interaction term and provides the ANOVA F test for each component of the model.  Assuming assumptions are met, does this output support your answer in the previous question?
+
+```{r, results=FALSE}
+mymodel<-lm(len~dose*supp,data=newTooth)
+library(car)
+Anova(mymodel,type=3)
+```
+3.  The following code chunk reads in Dr. Turner's contrast function and uses it to perform three tests.  Do your best (if you are stuck that is okay) to try to explain what these three tests are asking in terms of what the null hypotheses are. I've given you a hint on an additional contrast to hopefully help move things along. Looking at the previous box plots could help as well.
+
+```{r}
+summary(mymodel)$coefficients
+
+#Contrast maker
+lm.contrast<-function(lmobj,contrast){
+  if(is.matrix(contrast)==F) contrast<-matrix(contrast,nrow=1)
+  if(ncol(contrast)!=length(coef(lmobj))) return("Error: Contrast length does not match the number of coefficients in linear model object.")
+  estimates<-contrast %*% coef(lmobj)
+  se<- sqrt(diag(contrast %*% vcov(lmobj) %*% t(contrast)))
+  t.stat<-estimates/se
+  p.val<-pt(-abs(t.stat),df=lmobj$df.residual)
+  ci.l<-estimates-qt(.975,df=lmobj$df.residual)*se
+  ci.u<-estimates+qt(.975,df=lmobj$df.residual)*se
+  results<-data.frame(Estimates=estimates,SE=se,t.stat,p.val,Lower=ci.l,Upper=ci.u)
+  return(results)
+  }
+
+#Contrasts for the discussion:
+contrast1<-c(0,0,0,1,0,0)  
+contrastHint<-c(0,0,0,1,1,0) #Hint:  This is comparing VC vs Supp specifically at Dose 1
+contrast2<-c(0,0,0,1,0,1)
+contrast3<-c(0,-1,1,0,0,0)
+
+contrast.matrix<-rbind(contrast1,contrast2,contrast3)
+lm.contrast(mymodel,contrast.matrix)
+
+```
+
+

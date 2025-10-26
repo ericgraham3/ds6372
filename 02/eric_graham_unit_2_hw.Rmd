@@ -1,0 +1,189 @@
+---
+title: "Unit 2 Homework"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: word_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(caret)
+library(glmnet)
+library(ISLR)
+library(car)
+```
+
+# Exercise 1: Conceptual Questions
+
+## A
+
+Bias is the idea that when we model a real-world phenomenon, we are simplifying the underlying relationships that create the phenomenon. It's related to underfitting a model: if we create a model that's too general, too simple, then we might miss relevant relationships that underlie the reality of our subject. 
+
+Variance is the idea that a model can fit too closely to the training data: we may make a model too complex, such that it isn't generalizable back to the real world. This is related to overfitting a model: if we create a model that's too complex, too specific, then we might be fitting noise in the data rather than the underlying relationships that create the phenomenon.
+
+As we increase complexity, we decrease bias but increase variance. As we decrease complexity, we increase bias but decrease variance. The trade-off is the idea that we want to find a model that balances these two extremes.
+
+## B
+
+A KNN model with a small k value is likely to be overfitting the data, which means it is suffering from high variance. Because it fits the data too closely, it is likely to be sensitive to noise in the data.
+
+## C
+
+Feature selection helps identify the truly important features in a dataset that can contribute to a predictive model. Selecting the optimal features can balance bias and variance, reducing overfitting and making the model as generalizable to new data as possible given the training data.
+
+## D
+
+The penalty term in GLMNET controls how much of a penalty is applied to your coefficients. A penalty term of zero is basically the same as that of the OLS model, while a large penalty will shrink coefficients closer to zero, potentially eliminating some features from the model (as is the case with LASSO). If the penalty term is very large, it can lead to underfitting, as the model may be too simple (high bias in the model, low variance).
+
+# Exercise 2: Using GLMNET
+
+```{r}
+set.seed(1234)
+x <- runif(100, -6, 6.5)
+trend <- 2*x^4 - 2*x^3 - 50*x^2 + 100*x + 2
+y <- trend + rnorm(100, 0, 100)
+
+df = data.frame(x = x, y = y)
+
+train_control <- trainControl(method = "cv", number = 5)
+
+set.seed(1234)
+lasso_model = train(
+  y ~ poly(x, 10, raw = TRUE),
+  data = df,
+  method = "glmnet",
+  trControl = train_control,
+  tuneGrid = expand.grid(alpha = 1, lambda = 10^seq(-4, 1, length = 100))
+)
+
+print(lasso_model)
+plot(lasso_model)
+
+coef(lasso_model$finalModel, s = lasso_model$bestTune$lambda)
+
+```
+
+Even thought the trend in the underlying data is a polynomial of degree 4, the LASSO model with the best fit used 7 polynomial terms. This is likely because noise in the data caused the model to overfit, but the LASSO penalty term was able to reduce the coefficients of some of the higher-order polynomial terms. This is an intriguing result, as it suggests that the LASSO model is able to balance bias and variance in a way that allows it to fit the data well while still being generalizable. 
+
+# Exercise 3: Feature Selection is Not a Fix
+
+```{r}
+Hitters2 =na.omit(Hitters)
+set.seed(1234)
+fitControl<-trainControl(method="repeatedcv",number=10,repeats=1) 
+glmnet.fit<-train(Salary~.,
+               data=Hitters2,
+               method="glmnet",
+               trControl=fitControl
+               )
+opt.pen<-glmnet.fit$finalModel$lambdaOpt 
+coef(glmnet.fit$finalModel,opt.pen)
+glmnet.fit
+```
+
+
+## A
+
+To run traditional hypothesis tests and fit diagnostics, we can use the `lm` function to fit a regression model using only the predictors that the `glmnet` function suggested.
+
+```{r}
+lm_fit = lm(Salary ~ AtBat + Hits + HmRun + RBI + Walks + Years +
+               CAtBat + CHits + CHmRun + CRuns + CRBI + CWalks +
+               League + Division + PutOuts + Assists + Errors + NewLeague,
+             data = Hitters2)
+summary(lm_fit)
+```
+
+The residual plots of this model reveal some issues:
+
+### Residuals vs Fitted
+
+We see some clumping around zero for lower fitted values, and a greater spread for higher fitted values, as well as a slight curve in the trend line. This indicates that there may be some violations of constant variance and linearity assumptions. Mike Schmidt, Reggie Jackson, and Ozzie Smith are outliers.
+
+### QQ Plot
+
+We see some deviation from the normality assumption in the tails; again, Mike Schmidt and Ozzie Smith are outliers. 
+
+```{r}
+par(mfrow = c(2, 2))
+plot(lm_fit)
+```
+
+### Scale-Location Plot
+
+The scale-location plot shows a steep curve in the trend line, indicating that the variance of the standardized residuals is not constant.
+
+### Residuals vs Leverage
+
+The residuals vs leverage plot shows some influential points, some of which approach or exceed the Cook's Distance threshold (including Pete Rose, a notorious line-crosser). 
+
+## B
+
+```{r}
+vif(lm_fit)
+```
+
+An analysis of the Variance Inflation Factors (VIFs) shows that the variables CAtBat, CHits, CHmRun, CRuns, and CRBI have enormous VIFs; RBI, AtBat, and Hits also exceed the threshold of 10, and Years comes close (9.29). This suggests that these variables are highly correlated with other predictors in the model, which can lead to instability in the coefficient estimates.
+
+## C
+
+```{r}
+library(ggplot2)
+ggplot(Hitters2,aes(x=CRBI,y=Salary,color=League))+geom_point()+geom_smooth(method='loess',formula='y~x')+facet_wrap(~League)
+```
+
+```{r}
+ggplot(Hitters2, aes(x = CRBI, y = log(Salary), color = League)) +
+  geom_point() +
+  geom_smooth(method = 'loess', formula = 'y ~ x') +
+  facet_wrap(~League)
+```
+
+```{r}
+ggplot(Hitters2, aes(x = log(CRBI), y = log(Salary), color = League)) +
+  geom_point() +
+  geom_smooth(method = 'loess', formula = 'y ~ x') +
+  facet_wrap(~League)
+```
+
+Based on the above plots, the log-log transformation on both CRBI and Salary provides the best evidence of a good fit with a regression model for either league. The loess curve is much closer to the linear trend.
+
+## D
+
+Feature selection tools are useful for finding important predictors, but they don't address multicollinearity: in our model above, GLMNET suggested many predictors that were highly correlated with each other, leading to high VIFs. 
+
+Furthermore, feature selection tools are not a substitute for domain knowledge and the creative application of transformations and interactions to select the best model. There are nuances to model construction for real-world data that cannot be captured by automated feature selection tools.
+
+## E
+
+```{r}
+library(rgl)
+knitr::knit_hooks$set(webgl=hook_webgl)
+plot(glmnet.fit$finalModel, xvar = "lambda", label = TRUE)
+```
+
+The above plot shows that, as log lambda increases, the coefficients of the predictors are shrunk towards zero. When the log lambda value is 8, all of the coefficients are zero because the penalty term is so large. This is the intended behavior of LASSO: it prevents overfitting by shrinking less-important coefficients to zero and removing them from the model (simplifying the model). However, when carried too far, it renders the model too simple, and all coefficients become zero, and we're just left with the intercept.
+
+## F
+
+```{r}
+hitters_num = Hitters2[, sapply(Hitters2, is.numeric)]
+
+set.seed(1234)
+fitControl = trainControl(method = "cv", number = 10)
+knn_fit = train(
+  Salary ~ ., 
+  data = hitters_num,
+  method = "knn",
+  trControl = fitControl,
+  tuneGrid = expand.grid(k = c(1:10, 20, 30))
+)
+
+print(knn_fit)
+```
+
+Using the caret package to run 10-fold cross-validated KNN regression on only numeric predictors of salary, we find that the optimal value of k is 3: it has the lowest RMSE (316.577), and the r-squared value of 0.519 indicates that about 52% of the variance in salary is explained by the model.
+
+## G
+
+The RMSE from our KNN model with k = 3 is 316.577, while the best RMSE from the analyst's original GLMNET fit is 331.48. The KNN model is better than the GLMNET model, but in practice other factors may lead us to use one model or the other, depending on whether we want to prioritize interpretability or predictive power. 

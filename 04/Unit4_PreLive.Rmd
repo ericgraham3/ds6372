@@ -1,0 +1,23 @@
+---
+title: "Unit 4 Pre-Live Session"
+author: 'MSDS 6372: Jacob Turner'
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Discussion 1: Report Reviews
+Dr. Turner will provide two or three reports of multiple linear regression projects made by previous students.  Using the information about planning an analysis and report, provide some criticism on what you think the authors could have done better and what aspects of their report that they did very well.  This can be a combination of technical details on the modeling front as well as just how they chose to communicate and present the information to you.
+
+During our live session we will break out into groups to discuss and then come together and share general themes.
+
+## Discussion 2: RMSE Determination 
+You are working on a project to build a regression model for prediction purposes.  The model should be good enough that the vast majority of future predictions will be off by no more than $\pm100$ units. Suppose that "vast majority" is defined to be 99.7 percent.  When fitting your models via 10-fold cross validation, what RMSE are you looking to see that you are within the project's specification?  Assume that prediction errors are normally distributed.
+
+## Discussion 3: Giving Advice
+A predictive modeler is not happy with his current multiple linear regression model’s prediction accuracy.  They currently are using six continuous predictors and two categorical predictors.  These are the only variables they currently have to work with and they are using them as is (the way they were recorded). All regression coefficients are both statistically and practically significant.  Given their current standing and the current information, provide a suggestion to help them possibly improve prediction accuracy.  What additional questions would you want to ask them?
+
+
+

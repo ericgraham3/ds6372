@@ -1,0 +1,24 @@
+---
+title: "Unit 4 Pre-Live"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Discussion 1: Report Reviews
+
+I think it's a strength that the presentation is so comprehensive, but that also makes it a little bit busy, in my opinion. I can sympathize, I go through the same process: I generated all these charts and calculated all these VIFs, so I need to show them all. I think this is okay, but it works best when you can single out the most critical elements of the EDA (either through speaking or through breakout visualizations). This goes to another area for improvement, which is that this sounds very scripted, like they're reading a paper. A more conversational tone would have been better, and easier to follow. I loved the life expectancy map, it was the most interesting and compelling visual, and the slides about the model itself were very well done.
+
+# Discussion 2: RMSE Determination 
+
+Our goal of 99.7 percent accuracy is aligned with the empirical rule: for a normal distribution, we expect that 99.7% of the data falls within three standard deviations of the mean. RMSE is a measure of the standard deviation of the prediction errors, and since it assumes a normal distribution, we can expect that 99.7% of our predictions will fall within three RMSEs of the mean prediction error. Thus, if we want 99.7% of our predictions to be off by no more than 100 points, we would need to achieve an RMSE of 33.3 or less:
+
+$$\frac{100}{3} = 33.3$$
+
+# Discussion 3: Giving Advice
+
+In my very limited experience, the best results I've obtained in model tuning have come from feature engineering: adding quadratic terms, transforming the response variable, or adding interaction terms. Given the small number of predictors, it would be easy to test multiple pairwise combinations of predictors to see if any of them improve the model fit. I would also ask whether they have correctly factored their categorical variables, as that is an easy thing to miss that can have a big impact on model fit.

@@ -1,0 +1,319 @@
+---
+title: "Unit 9 Homework"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(RSSL)
+library(caret)
+library(mvtnorm)
+library(GGally)
+```
+
+# Exercise 1
+
+## A
+
+* Predictors are multivariate normal for each response class
+* Each class has its own mean vector
+* Covariance matrices are equal across classes
+* Predictors are numeric (not categorical)
+* Observations are independent
+
+## B
+
+LDA assumes equal covariance matrices across all classes, while QDA allows each class to have its own covariance matrix.
+
+## C
+
+A confusion matrix is a table that compares the predicted class labels to the actual labels to show how accurate the predictions are. It includes true positives, true negatives, false positives, and false negatives.
+
+## D
+
+Sensitivity is the percentage of true positives that were correctly identified, while specificity is the percentage of true negatives that were correctly identified.
+
+# Exercise 2
+
+```{r cars}
+set.seed(1234)
+mydata<-generateCrescentMoon(200,2,2)
+mydata$Class<-factor(ifelse(mydata$Class=="+","Yes","No"))
+plot(mydata$X1,mydata$X2,col=mydata$Class,asp=1,pch=16,cex=.7,xlab="X1",ylab="X2")
+```
+
+## A
+
+KNN would work better because the two classes (Yes vs. No) can't be separated by a linear or even quadratic boundary. This sort of complex boundary is better suited to KNN, which can adapt to the shape of the data.
+
+## B
+
+### LDA
+
+```{r}
+fitControl<-trainControl(method="repeatedcv",number=5,repeats=1,classProbs=TRUE, summaryFunction=mnLogLoss)
+set.seed(1234)
+
+lda.fit<-train(Class~X1+X2,
+               data=mydata,
+               method="lda",
+               trControl=fitControl,
+               metric="logLoss")
+
+
+#Creating a validation set across the whole graph
+validate <- expand.grid(X1=seq(-10, 10, by=0.25), # sample points in X1
+                  X2=seq(-15, 15, by=0.5)) # sample points in X2
+
+#Computing predicted probabilities on the training data
+predictions <- predict(lda.fit, validate, type = "prob")[,"Yes"]
+
+threshold=0.5
+class_pred = as.factor(ifelse(predictions>threshold, "1", "0"))
+
+color_array <- c("black", "red")[as.numeric(class_pred)] 
+
+par(mfrow=c(1,2))
+plot(mydata$X1,mydata$X2,col=mydata$Class,asp=1,pch=16,cex=.7,xlab="X1",ylab="X2")
+plot(validate,col=color_array,pch=20,cex=0.15)
+par(mfrow=c(1,2))
+```
+
+### QDA
+
+
+```{r}
+fitControl<-trainControl(method="repeatedcv",number=5,repeats=1,classProbs=TRUE, summaryFunction=mnLogLoss)
+set.seed(1234)
+
+qda.fit<-train(Class~X1+X2,
+               data=mydata,
+               method="qda",
+               trControl=fitControl,
+               metric="logLoss")
+
+
+#Creating a validation set across the whole graph
+validate <- expand.grid(X1=seq(-10, 10, by=0.25), # sample points in X1
+                  X2=seq(-15, 15, by=0.5)) # sample points in X2
+
+#Computing predicted probabilities on the training data
+predictions <- predict(qda.fit, validate, type = "prob")[,"Yes"]
+
+threshold=0.5
+class_pred = as.factor(ifelse(predictions>threshold, "1", "0"))
+
+color_array <- c("black", "red")[as.numeric(class_pred)] 
+
+par(mfrow=c(1,2))
+plot(mydata$X1,mydata$X2,col=mydata$Class,asp=1,pch=16,cex=.7,xlab="X1",ylab="X2")
+plot(validate,col=color_array,pch=20,cex=0.15)
+par(mfrow=c(1,2))
+```
+
+# Exercise 3
+
+
+```{r pressure, echo=FALSE}
+cancer<-read.csv("CancerExample.csv",stringsAsFactors = T)
+# head(cancer)
+index<-which(cancer$Set=="Training")
+index2<-which(cancer$Set=="Validation I")
+training <- cancer[index, ]
+validate <- cancer[index2, ]
+```
+
+## A
+
+```{r}
+training$Status <- factor(training$Censor, levels = c(0, 1), labels = c("Malignant", "Benign"))
+validate$Status <- factor(validate$Censor, levels = c(0, 1), labels = c("Malignant", "Benign"))
+ggpairs(training[, c(paste0("V", 1:9), "Status")], aes(color = Status, alpha = 0.5))
+```
+
+The GGPairs plot shows that predictors are numeric and that there is decent separation between classes, meaning that they could be separated by a linear boundary.
+
+## B
+
+```{r}
+fitControl <- trainControl(method="repeatedcv", number=5, repeats=1, 
+                          classProbs=TRUE, summaryFunction=mnLogLoss)
+set.seed(1234)
+
+lda.fit <- train(Status ~ V1 + V2 + V3 + V4 + V5 + V6 + V7 + V8 + V9,
+                 data=training,
+                 method="lda",
+                 trControl=fitControl,
+                 metric="logLoss")
+
+print(lda.fit)
+
+predictions <- predict(lda.fit, validate, type = "prob")
+
+prob_malignant <- predictions[,"Malignant"]
+
+threshold1 <- 0.5
+class_pred1 <- as.factor(ifelse(prob_malignant > threshold1, "Malignant", "Benign"))
+
+confusionMatrix1 <- confusionMatrix(class_pred1, validate$Status, positive = "Malignant")
+print("Confusion Matrix with threshold = 0.5:")
+print(confusionMatrix1)
+
+sensitivity1 <- confusionMatrix1$byClass["Sensitivity"]
+specificity1 <- confusionMatrix1$byClass["Specificity"]
+
+cat("\nThreshold = 0.5:")
+cat("\nSensitivity:", round(sensitivity1, 3))
+cat("\nSpecificity:", round(specificity1, 3))
+
+
+```
+
+```{r}
+threshold2 <- 0.7
+class_pred2 <- as.factor(ifelse(prob_malignant > threshold2, "Malignant", "Benign"))
+
+confusionMatrix2 <- confusionMatrix(class_pred2, validate$Status, positive = "Malignant")
+print("Confusion Matrix with threshold = 0.7:")
+print(confusionMatrix2)
+
+sensitivity2 <- confusionMatrix2$byClass["Sensitivity"]
+specificity2 <- confusionMatrix2$byClass["Specificity"]
+
+cat("\nThreshold = 0.7:")
+cat("\nSensitivity:", round(sensitivity2, 3))
+cat("\nSpecificity:", round(specificity2, 3))
+```
+
+While the original threshold of 0.5 had a sensitivity of 0.889 and specificity of 0.524, the threshold of 0.7 increased specificity to .781 while still maintaining a high sensitivity of .833. 
+
+# Exercise 4
+
+```{r}
+set.seed(1234)
+muYes<-c(10,10)
+muNo<-c(8,8)
+Sigma<-matrix(c(1,.8,.8,1),2,2,byrow=T)
+nY<-30
+nN<-30
+dataYes<-rmvnorm(nY,muYes,Sigma)
+dataNo<- rmvnorm(nN,muNo,Sigma)
+train<-rbind(dataYes,dataNo)
+train<-data.frame(train)
+for (i in 3:20){
+ train<-cbind(train,rnorm(nY+nN))
+}
+names(train)<-paste("X",1:20,sep="")
+
+train$Response<-rep(c("Yes","No"),each=30)
+train$Response<-factor(train$Response)
+
+#Creating a validation set
+muYes<-c(10,10)
+muNo<-c(8,8)
+Sigma<-matrix(c(1,.8,.8,1),2,2,byrow=T)
+nY<-500
+nN<-500
+dataYes<-rmvnorm(nY,muYes,Sigma)
+dataNo<- rmvnorm(nN,muNo,Sigma)
+validate<-rbind(dataYes,dataNo)
+validate<-data.frame(validate)
+for (i in 3:20){
+  validate<-cbind(validate,rnorm(nY+nN))
+}
+names(validate)<-paste("X",1:20,sep="")
+
+validate$Response<-rep(c("Yes","No"),each=500)
+validate$Response<-factor(validate$Response)
+
+pairs(train[,1:5],col=rep(c("red","black"),each=30))
+```
+
+## A
+
+```{r}
+fitControl <- trainControl(method="repeatedcv", 
+                          number=5, 
+                          repeats=1, 
+                          classProbs=TRUE, 
+                          summaryFunction=mnLogLoss)
+
+set.seed(1234)
+lda.fit <- train(Response ~ X1 + X2,
+                data=train,
+                method="lda",
+                trControl=fitControl,
+                metric="logLoss")
+
+print(lda.fit)
+
+predictions <- predict(lda.fit, validate, type="prob")
+class_predictions <- predict(lda.fit, validate, type="raw")
+
+accuracy <- mean(class_predictions == validate$Response)
+cat("Validation Accuracy:", round(accuracy, 4), "\n")
+
+confusionMatrix(class_predictions, validate$Response)
+```
+
+We see that the overall accuracy of the LDA model using only X1 and X2 is 0.8333, indicating that the model is performing well on the validation set.
+
+## B
+
+```{r}
+fitControl <- trainControl(method="repeatedcv", 
+                          number=5, 
+                          repeats=1, 
+                          classProbs=TRUE, 
+                          summaryFunction=mnLogLoss)
+
+set.seed(1234)
+lda.fit.10 <- train(Response ~ X1 + X2 + X3 + X4 + X5 + X6 + X7 + X8 + X9 + X10,
+                    data=train,
+                    method="lda",
+                    trControl=fitControl,
+                    metric="logLoss")
+
+print(lda.fit.10)
+
+class_predictions <- predict(lda.fit.10, validate, type="raw")
+
+accuracy <- mean(class_predictions == validate$Response)
+cat("Validation Accuracy:", round(accuracy, 4), "\n")
+
+confusionMatrix(class_predictions, validate$Response)
+```
+
+We see that accuracy (0.823) didn't come down all that much with the eight random variables included, but it did decrease.
+
+## C
+
+```{r}
+fitControl <- trainControl(method="repeatedcv", 
+                          number=5, 
+                          repeats=1, 
+                          classProbs=TRUE, 
+                          summaryFunction=mnLogLoss)
+
+set.seed(1234)
+lda.fit.20 <- train(Response ~ X1 + X2 + X3 + X4 + X5 + X6 + X7 + X8 + X9 + X10 + X11 + X12 + X13 + X14 + X15 + X16 + X17 + X18 + X19 + X20,
+                    data=train,
+                    method="lda",
+                    trControl=fitControl,
+                    metric="logLoss")
+
+print(lda.fit.20)
+
+class_predictions <- predict(lda.fit.20, validate, type="raw")
+
+accuracy <- mean(class_predictions == validate$Response)
+cat("Validation Accuracy:", round(accuracy, 4), "\n")
+
+confusionMatrix(class_predictions, validate$Response)
+```
+
+## D
+
+We see that as we add more random variables, the accuracy of the model decreases. This is a classic case of overfitting, where noisy variables create additional complexity that the model tries to use, even though they contain no predictive signal. This highlights the importance of feature selection!

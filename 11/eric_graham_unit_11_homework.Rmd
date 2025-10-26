@@ -1,0 +1,195 @@
+---
+title: "Unit 11 Homework"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: 
+  html_document:
+    toc: true
+    toc_float: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(ggplot2)
+library(dplyr)
+library(ISLR)
+```
+
+# Exercise 1
+
+## A
+
+Probabilities are expressed on a scale from 0 to 1: they can't be negative, and can't go above one, so it doesn't make sense to model them as a linear equation.
+
+## B
+
+We exponentiate the logistic regression coefficients to interpret them as odds ratios:
+
+$$\text{Odds Ratio} = e^{\beta}$$
+
+## C
+
+We would raise e to the beta*20:
+
+$$\text{Odds Ratio} = e^{\beta \cdot 20}$$
+
+## D
+
+$$\log\left( \frac{\pi}{1 - \pi} \right) = -4 + 0.8 \cdot 3.2 = -1.44$$
+$$\pi = \frac{e^{-1.44}}{1 + e^{-1.44}} = \frac{0.2369}{1.2369} \approx 0.192$$
+
+# Exercise 2
+
+## A
+
+```{r}
+cad<-read.csv("coronary.csv",stringsAsFactors = T)
+ggplot(cad, aes(x = AGE, y = as.numeric(CAD == "Yes"))) +
+  geom_point(alpha = 0.3) +
+  geom_smooth(method = "loess") +
+  ylab("Probability of CAD") +
+  xlab("Age") +
+  ggtitle("Age vs. Probability of CAD")
+```
+
+```{r}
+cad %>%
+  group_by(CAD) %>%
+  summarise(
+    mean_age = mean(AGE, na.rm = TRUE),
+    sd_age = sd(AGE, na.rm = TRUE),
+    min_age = min(AGE, na.rm = TRUE),
+    max_age = max(AGE, na.rm = TRUE),
+    median_age = median(AGE, na.rm = TRUE)
+  )
+```
+
+```{r}
+ggplot(cad, aes(x = CAD, y = AGE, fill = CAD)) +
+  geom_boxplot() +
+  ylab("Age") +
+  xlab("CAD Status") +
+  ggtitle("Age by CAD Status")
+```
+
+A visual examination of both the probability of CAD by age and the distribution of age by CAD status, as well as the above summary statistics, suggests that higher age is associated with risk of CAD.
+
+## B
+
+```{r}
+log.age.model = glm(CAD ~ AGE, data = cad, family = "binomial")
+coef(summary(log.age.model))
+confint(log.age.model)
+```
+
+The logistic regression model bears out this relationship, with a positive coefficient for age (0.0801) that is statistically significant (p-value 0.007). We can derive the odds ratio for age by exponentiating that coefficient:
+
+$$\text{Odds Ratio}_{\text{per year}} = e^{0.0801} \approx 1.083$$
+
+The 95% confidence interval obtained from the model can also be exponentiated to give us the odds ratio confidence interval:
+
+$$\text{CI for odds ratio: } e^{(0.0239,\ 0.1424)} \approx (1.024,\ 1.153)$$
+
+$$(1.024,\ 1.153) - 1 = (0.024,\ 0.153)$$
+
+Thus, we are 95% confident that each year of age increases the odds of CAD by between 2.4% and 15.3%.
+
+# Exercise 3
+
+```{r pressure, echo=FALSE}
+newAuto<-Auto
+#Creating a categorical response for illustrative purposes.
+newAuto$mpg<-factor(ifelse(Auto$mpg>median(Auto$mpg),"High","Low"))
+newAuto$cylinders<-factor(newAuto$cylinders)
+#Removing data with 3 and 5 cylinders and making sure are R treats the predictor with just 3 levels and not 5.
+newAuto<-newAuto[-which(newAuto$cylinders %in% c(3,5)),]
+newAuto$cylinders<-factor(newAuto$cylinders)
+head(newAuto)
+```
+
+## A
+
+```{r}
+library(dplyr)
+
+table_counts = newAuto %>%
+  group_by(cylinders, mpg) %>%
+  summarise(count = n()) %>%
+  mutate(proportion = round(count / sum(count), 3))
+
+table_counts
+
+ggplot(table_counts, aes(x = cylinders, y = proportion, fill = mpg)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  ylab("Proportion") +
+  xlab("Cylinders") +
+  ggtitle("Proportion of High vs Low MPG by Cylinder Count")
+
+```
+
+The count of cars with high and low mpg by cylinder count is shown in the table and chart above, and support the hypothesis that more cylinders are associated with lower mpg, and that less cylinders are associated with higher MPG. 
+
+## B
+
+```{r}
+log.cyl.model = glm(mpg ~ cylinders, data = newAuto, family = "binomial")
+coef(summary(log.cyl.model))
+confint(log.cyl.model)
+```
+
+This model takes 4 cylinders as the baseline category, and compares the odds of high mpg for 4 cylinders to the odds of high mpg for 6 and 8 cylinders. The coefficient for 6 cylinders is 4.0704 and the coefficient for 8 cylinders is -5.6982. Both coefficients are  statistically significant (p-valueless than 0.01).
+
+$$\text{Odds Ratio}_{6 \text{ vs } 4} = e^{-4.0704} \approx 0.017$$
+
+$$\text{CI for odds ratio (6 vs 4): } e^{(-4.9019,\ -3.3238)} \approx (0.007,\ 0.036)$$
+
+$$(0.007,\ 0.036) - 1 = (-0.993,\ -0.964)$$
+
+Thus, we are 95% confident that the odds of high mpg for 6-cylinder vehicles are between 0.7% and 3.6% of the odds of high mpg for 4-cylinder vehicles.
+
+$$\text{Odds Ratio}_{8 \text{ vs } 4} = e^{-5.6982} \approx 0.003$$
+
+$$\text{CI for odds ratio (8 vs 4): } e^{(-7.1651,\ -4.6099)} \approx (0.001,\ 0.010)$$
+
+$$(0.001,\ 0.010) - 1 = (-0.999,\ -0.990)$$
+
+And we are 95% confident that the odds of high mpg for 8-cylinder vehicles are between 0.1% and 1.0% of the odds of high mpg for 4-cylinder vehicles.
+
+## C
+
+We have obtained confidence intervals for the odds ratios of 6-cylinder and 8-cylinder vehicles compared to 4-cylinder vehicles. To compare the odds of high mpg for 6-cylinder vehicles to the odds of high mpg for 8-cylinder vehicles, we can relevel the factor so that 8 cylinders is the baseline category.
+
+```{r}
+newAuto$cylinders = relevel(newAuto$cylinders, ref = "8")
+
+log.cyl.model2 = glm(mpg ~ cylinders, data = newAuto, family = "binomial")
+
+coef(summary(log.cyl.model2))
+confint(log.cyl.model2)
+```
+
+$$\text{Odds Ratio}_{6 \text{ vs } 8} = e^{-1.6278} \approx 0.196$$
+
+$$\text{CI for odds ratio (6 vs 8): } e^{(-3.1403,\ -0.4228)} \approx (0.043,\ 0.655)$$
+
+$$(0.043,\ 0.655) - 1 = (-0.957,\ -0.345)$$
+
+Thus, we are 95% confident that the odds of high mpg for 6-cylinder vehicles are between 4.3% and 65.5% of the odds of high mpg for 8-cylinder vehicles.
+
+# Exercise 4
+
+```{r}
+help<-read.csv("Investigate.csv",stringsAsFactors = T)
+head(help)
+```
+
+```{r}
+ggplot(help, aes(x = x, y = as.numeric(y == 1))) +
+  geom_point(alpha = 0.3) +
+  geom_smooth(method = "loess") +
+  ylab("Probability of y = 1") +
+  xlab("x") +
+  ggtitle("x vs. Probability of y = 1")
+```
+
+A logistic regression model wouldn't be appropriate for this dataset because the relationship between x and the probability of y = 1 is not linear: the probability of y = 1 increases with x until approximately x=2, then decreases with x. A logistic regression model would not be able to capture this non-linear relationship, but a polynomial regression model with a quadratic term might work. I have a feeling we're going to learn about that soon!

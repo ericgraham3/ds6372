@@ -1,0 +1,31 @@
+---
+title: "Unit 9 Pre-Live"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Discussion 1
+
+```{r,echo=F}
+val<-matrix(c(6326,1638,120,958),2,2)
+rownames(val)<-c("PredNo","PredYes")
+colnames(val)<-c("TrueNo","TrueYes")
+val
+```
+
+
+## A
+
+## B
+
+## C
+
+## D
+
+## E
+

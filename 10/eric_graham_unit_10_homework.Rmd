@@ -1,0 +1,96 @@
+---
+title: "Unit 10 Homework"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(epitools)
+```
+
+# Exercise 1
+
+## 1
+
+The odds ratio should be used, because estimates of direct proportions are biased.
+
+## 2
+
+An observation study in which only the grand total is fixed in advance, or no total was fixed in advance.
+
+## 3
+
+An example of a study that couldn't be conducted in a prospective manner would be testing the effects of asbestos on cancer rates. It would be unethical to randomly assign people to be exposed to asbestos, so a retrospective study would be necessary.
+
+## 4
+
+This interpretation would be based on the relative risk ratio.
+
+# Exercise 2
+
+## Step 1: Determine design
+
+This is a randomized experiment in which 818 participants were randomly assigned to either a treatment group (which received 1000mg per day of Vitamin C) or a control group (which received a placebo) and we track whether they catch a cold.
+
+## Step 2: Determine what metric you wish to communicate
+
+I would choose relative risk because catching a cold is a rare event and this metric is highly interpretable to an audience.
+
+## Step 3: Define your hypotheses
+
+Our null hypothesis is that there is no difference in cold incidence between the treatment and control groups. 
+
+Our alternative hypothesis is that there is a difference in cold incidence between the treatment and control groups.
+
+## Step 4: Perform the test and obtain the CI
+
+```{r}
+VitC<-matrix(c(335,76,302,105),2,2,byrow=T)
+dimnames(VitC)<-list(Exposure=c("Placebo","Vit C"),"Arrested"=c("Cold","No Cold"))
+VitC
+epitab(VitC, method = "riskratio", riskratio = "boot", pvalue = "fisher.exact", rev = "col")
+```
+
+
+## Step 4: Interpret the results
+
+$$\text{Cold Rate}_{\text{Placebo}} = \frac{335}{335 + 76} = \frac{335}{411} \approx 0.815$$
+
+$$\text{Cold Rate}_{\text{Vitamin C}} = \frac{302}{302 + 105} = \frac{302}{407} \approx 0.742$$
+
+$$\text{Relative Risk} = \frac{\text{Cold Rate}_{\text{Vitamin C}}}{\text{Cold Rate}_{\text{Placebo}}} = \frac{0.742}{0.815} \approx 0.910$$
+
+The risk of catching a cold in the Vitamin C group was approximately 0.910 times that of the placebo group. The 95% confidence interval for the relative risk is (0.844, 0.980), and the p-value from Fisher’s Exact Test is 0.0144.
+
+Since the confidence interval does not contain 1 and the p-value is less than 0.05, there is sufficient statistical evidence to suggest that Vitamin C significantly reduces the risk of catching a cold.
+
+# Exercise 3
+
+## Step 1: Determine design
+
+This is a retrospective observational study. We sampled 534 women with cancer and 1044 women without cancer, then asked whether they consumed fewer than four drinks per week.
+
+## Step 2: Determine what metric you wish to communicate
+
+Since this is a retrospective study, odds ratio is the only valid metric to use. 
+
+## Step 3: Define your hypotheses
+
+Our null hypothesis is that there is no association between alcohol consumption level and breast cancer status.
+
+Our alternative hypothesis is that there is an association between drinking and breast cancer.
+
+## Step 4: Perform the test and obtain the CI
+
+```{r}
+Drinks<-matrix(c(330,658,204,386),2,2,byrow=T)
+dimnames(Drinks)<-list(Drinks=c("Fewer than 4","4 or more"),"Status"=c("Cancer","Control"))
+Drinks
+epitab(Drinks, method = "oddsratio", oddsratio = "wald", pvalue = "fisher.exact", rev = "neither")
+```
+
+## Step 4: Interpret the results
+
+The odds ratio found by epitab() is 0.949, which suggests that women who drink 4 or more drinks per week have slightly lower odds of having breast cancer compared to women who drink fewer than 4 drinks per week. However, this difference is not statistically significant: the 95% confidence interval includes 1, and the p-value from Fisher's Exact Test is 0.66. Thus, we do not have sufficient statistical evidence to conclude that drinking four or more drinkes per day is associated with higher risk of breast cancer.

@@ -1,0 +1,194 @@
+---
+title: "Unit 2 Pre-Live Assignment"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: word_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Discussion 1: Main Ideas
+
+## A: MSE for 5th Degree Polynomial
+
+In this example, the validation MSE will be higher (meaning it will perform worse). If the true relationship is captured by a quadratic model, then the 5th degree polynomial will overfit the data and capture confounding noise. 
+
+However, the training MSE for the 5th degree polynomial will be lower than than of the quadratic model, for the same reason: it will fit the training data very closely because of the extra parameters. 
+
+## B: Feature Selection
+
+If your data set is very large, or has very few features, then feature selection may not be helpful. Feature selection is most helpful when dealing with many variables, because it can prevent overfitting and help you avoid "noise" in the model.
+
+# Discussion 2: Forward Selection and Error Metrics
+
+```{r}
+golf<-read.csv("GolfData2.csv")
+names(golf)
+```
+
+## A: Feature Selection via Intuition
+
+My primary candidates for inclusion in the model would be AvgDrive, DriveAcc, Greens, AvgPutts, Save, Age, and Events, as these might actually be predictive of a golfer's performance: they relate to their actual play skills and experience. Monetary winnings are the response variable, so obviously they would be on the "Y" side of the equation. I can't, in good conscience, include mystery variables, that would be asking for noise in the model.
+
+## B: Feature Selection via Metrics
+
+```{r}
+library(leaps)
+golf2<-golf[,-c(1,8,10)]
+reg.fwd=regsubsets(log(AvgWinnings)~.,data=golf2,method="forward",nvmax=20)
+
+summary(reg.fwd)$adjr2
+summary(reg.fwd)$rss
+summary(reg.fwd)$bic
+
+
+par(mfrow=c(1,3))
+bics<-summary(reg.fwd)$bic
+plot(1:20,bics,type="l",ylab="BIC",xlab="# of predictors")
+index<-which(bics==min(bics))
+points(index,bics[index],col="red",pch=10)
+
+adjr2<-summary(reg.fwd)$adjr2
+plot(1:20,adjr2,type="l",ylab="Adjusted R-squared",xlab="# of predictors")
+index<-which(adjr2==max(adjr2))
+points(index,adjr2[index],col="red",pch=10)
+
+rss<-summary(reg.fwd)$rss
+plot(1:20,rss,type="l",ylab="train RSS",xlab="# of predictors")
+index<-which(rss==min(rss))
+points(index,rss[index],col="red",pch=10)
+```
+
+```{r}
+coef(reg.fwd,4)
+```
+
+BIC indicates that we would use 4 predictors, and that they would be Greens, AvgPutts, Save, and Events. If we were to use Adjusted R-squared, we would use at least 5 predictors, and as many as 13, at which point we see diminishing returns. But R-squared (unlike BIC) doesn't "penalize" model complexity as much as BIC does
+
+Since we know that many of the additional predictors are randomly generated, we would be undermining our model to include the "mystery variables."  Thus, I wouldn't trust the number of predictors called for by Adjusted R-Squared.
+
+## C: Train-Test Split
+
+
+```{r}
+library(caret)
+set.seed(1234)
+trainIndex<-createDataPartition(golf2$AvgWinnings,p=.5,list=F)  #p: proportion of data in train
+
+training<-golf2[trainIndex,]
+validate<-golf2[-trainIndex,]
+
+fwd.train=regsubsets(log(AvgWinnings)~.,data=training,method="forward",nvmax=20)
+
+#Creating a prediction function 
+predict.regsubsets =function (object , newdata ,id ,...){
+  form=as.formula (object$call [[2]])
+  mat=model.matrix(form ,newdata )
+  coefi=coef(object ,id=id)
+  xvars=names(coefi)
+  mat[,xvars]%*%coefi
+}
+
+valMSE<-c()
+#note my index, i, is to 20 since that is how many predictors I went up to during fwd selection
+for (i in 1:20){
+  predictions<-predict.regsubsets(object=fwd.train,newdata=validate,id=i) 
+  valMSE[i]<-mean((log(validate$AvgWinnings)-predictions)^2)
+}
+par(mfrow=c(1,1))
+plot(1:20,sqrt(valMSE),type="l",xlab="# of predictors",ylab="test vs validation RMSE",ylim=c(0.3,.9))
+index<-which(valMSE==min(valMSE))
+points(index,sqrt(valMSE[index]),col="red",pch=10)
+
+trainMSE<-summary(fwd.train)$rss/nrow(training)
+lines(1:20,sqrt(trainMSE),lty=3,col="blue")  
+
+
+```
+
+Based on the validation RMSE, four variables appears to be the best choice. After this point, we are at risk of overfitting (the training RMSE keeps getting lower while the validation RMSE rises).
+
+
+```{r}
+library(caret)
+set.seed(1234)
+trainIndex<-createDataPartition(golf2$AvgWinnings,p=.8,list=F)  #p: proportion of data in train
+
+training<-golf2[trainIndex,]
+validate<-golf2[-trainIndex,]
+
+fwd.train=regsubsets(log(AvgWinnings)~.,data=training,method="forward",nvmax=20)
+
+#Creating a prediction function 
+predict.regsubsets =function (object , newdata ,id ,...){
+  form=as.formula (object$call [[2]])
+  mat=model.matrix(form ,newdata )
+  coefi=coef(object ,id=id)
+  xvars=names(coefi)
+  mat[,xvars]%*%coefi
+}
+
+valMSE<-c()
+#note my index, i, is to 20 since that is how many predictors I went up to during fwd selection
+for (i in 1:20){
+  predictions<-predict.regsubsets(object=fwd.train,newdata=validate,id=i) 
+  valMSE[i]<-mean((log(validate$AvgWinnings)-predictions)^2)
+}
+par(mfrow=c(1,1))
+plot(1:20,sqrt(valMSE),type="l",xlab="# of predictors",ylab="test vs validation RMSE",ylim=c(0.3,.9))
+index<-which(valMSE==min(valMSE))
+points(index,sqrt(valMSE[index]),col="red",pch=10)
+
+trainMSE<-summary(fwd.train)$rss/nrow(training)
+lines(1:20,sqrt(trainMSE),lty=3,col="blue")  
+
+
+```
+
+The 80-20 split indicates that 11 predictors is optimal. More training data means that the model is less likely to overfit, and thus we see less divergence between the training and validation RMSE. However, this is misleading to me, because we know that some of these predictors are randomly generated. This might fool us into thinking that a model with 10 predictors would be valid. 
+
+# Discussion 3: GLMNET and Cross Validation
+
+## A: Cross Validation with Caret
+
+```{r}
+library(caret)
+set.seed(1234)
+
+fitControl<-trainControl(method="repeatedcv",number=10,repeats=10) 
+glmnet.fit<-train(log(AvgWinnings)~.,
+               data=golf2,
+               method="glmnet",
+               trControl=fitControl
+               )
+glmnet.fit
+plot(glmnet.fit)
+opt.pen<-glmnet.fit$finalModel$lambdaOpt #penalty term
+coef(glmnet.fit$finalModel,opt.pen)
+
+```
+
+The best peforming cross-validated model was the one with alpha = 1 and lambda = 0.01137415, which is the lasso model. In addition to all the features selected by BIC, and some of the performance-based features that I would have selected on the basis of intuition, this model include a number of the randomly-generated "mystery" variables. You are correct, this is worrisome! 
+
+## B: Cross Validation with glmnet
+
+```{r}
+x=model.matrix(AvgWinnings~.,golf2)[,-1]
+y=log(golf2$AvgWinnings)
+
+library(glmnet)
+set.seed(1234)
+
+#grid=10^seq(10,-2, length =100)
+#lasso.mod=glmnet(x,y,alpha=1, lambda =grid)
+
+cv.out=cv.glmnet(x,y,alpha=1)
+plot(cv.out)
+bestlambda<-cv.out$lambda.1se
+coef(cv.out,s=bestlambda)
+
+```
+
+The glmnet model selection picked up only two "mystery variables," which is reassuring, but I'm struggling to understand why. The penalty term is much larger, which makes me think it is more conservative in terms of what it includes, and that might make it more resistant to noise in the data.

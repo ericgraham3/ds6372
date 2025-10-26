@@ -1,0 +1,161 @@
+---
+title: "Unit 7 Homework"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: 
+  html_document:
+    toc: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(nlme)
+library(tidyverse)
+library(ggplot2)
+library(reshape2)
+library(Hmisc)
+library(emmeans)
+```
+
+# Exercise 1
+
+## A
+
+Standard linear regression models don't account for the correlation that is present in data with repeated measures: the data doesn't meet the independence assumption. This can lead to erroneously-small standard errors and the misleading p-values that come with them. 
+
+## B
+
+Compound symmetry would likely be the most appropriate correlation structure when the variance is constant across time.
+
+## C
+
+These are the available structures in the `nlme` package:
+
+corAR1	
+autoregressive process of order 1.
+
+corARMA	
+autoregressive moving average process, with arbitrary orders for the autoregressive and moving average components.
+
+corCAR1	
+continuous autoregressive process (AR(1) process for a continuous time covariate).
+
+corCompSymm	
+compound symmetry structure corresponding to a constant correlation.
+
+corExp	
+exponential spatial correlation.
+
+corGaus	
+Gaussian spatial correlation.
+
+corLin	
+linear spatial correlation.
+
+corRatio	
+Rational quadratics spatial correlation.
+
+corSpher	
+spherical spatial correlation.
+
+corSymm	
+general correlation matrix, with no additional structure.
+
+# Exercise 2
+
+
+```{r , echo=F, message=F}
+monkey<-read.csv("monkey.csv",stringsAsFactors = T)
+#monkey$Week_Fac<-factor(monkey$Week)
+
+statsMonkey<-monkey %>%
+  group_by(Treatment,Week) %>%
+  summarise(
+    count=n(),
+    PerCorrect=mean(NewPerCorrect),
+    sdIFIT=sd(NewPerCorrect)/sqrt(count),
+    lower=PerCorrect-2*sdIFIT,
+    upper=PerCorrect+2*sdIFIT
+  )
+
+prof.mean<-ggplot(statsMonkey,aes(x=Week,y=PerCorrect,color=Treatment,shape=Treatment))+
+  geom_line()+
+  geom_point(size=2.5)+
+  labs(y="Mean Percent Correct (new)")+
+  scale_color_manual(values=c("black","skyblue"))+
+  scale_shape_manual(values=c(15,16))+
+  ylim(45,90)+
+  guides(shape="none")+
+  theme_bw()
+
+prof.mean+geom_errorbar(aes(ymin=lower,ymax=upper,color=Treatment),width=2)
+```
+
+## A
+
+I believe that we do need an interaction term for Treatment*Week, because the treatment and control groups have different slopes across weeks. The control group's mean value is much higher in the early weeks, but it descends rapidly while the treatment group's mean value increases over time. They overlap at two points, and aren't constantly changing at anywhere close to the same rate.
+
+## B
+
+```{r}
+head(monkey)
+```
+
+
+```{r}
+#Turner's Correlogram Function
+cor.gram<-function(mymodel,subid,timeid){
+  r.raw<- residuals(mymodel)
+  r.frame<-data.frame(sub=subid,time=timeid,resids=r.raw)
+  
+  
+  r.wide<-acast(r.frame,sub~time,value.var="resids")
+  r.cor<-rcorr(r.wide)$r
+  #r.time<-as.numeric(colnames(r.cor))
+  r.tall<-data.frame(rows=rownames(r.cor)[row(r.cor)], vars=colnames(r.cor)[col(r.cor)],
+                     values=c(r.cor))
+  r.tall$d<-abs(as.numeric(r.tall$rows)-as.numeric(r.tall$vars))
+  r.tall<-aggregate(values~d,data=r.tall,function(x){tanh(mean(atanh(x)))})
+  r.tall
+}
+monkey$week_factor = factor(monkey$Week)
+mymodel<-lm(NewPerCorrect~Week*Treatment,data=monkey)
+#Getting correlogram
+mycorgram<-cor.gram(mymodel,subid=monkey$Monkey,timeid=monkey$week_factor)
+
+ggplot(mycorgram,aes(x=d,y=values))+geom_point()+geom_smooth(method="loess",size=1.5)+
+  ggtitle("Correlogram of Monkey MLR Residuals")+
+  xlab("Distance between residuals (Time)")+
+  ylim(0,1)
+```
+
+## C
+
+```{r}
+#Compound Symmetry
+CS<-gls(NewPerCorrect~week_factor*Treatment,data=monkey,correlation=corCompSymm(form=~1|Monkey))
+
+#Autoregressive
+AR1<-gls(NewPerCorrect~week_factor*Treatment,data=monkey,correlation=corExp(form=~Week|Monkey))
+
+AIC(CS)
+AIC(AR1)
+```
+
+We see that the compound symmetry model has a lower AIC, which is counterintuitive because the correlogram leads me to think that the AR1 structure would be more effective (given that the correlation is nearly perfect in the first week, but falls off  rapidly). However, the correlations do stabilize after week 4, which may account for why compound symmetry performs better overall.
+
+## D
+
+```{r}
+results = emmeans(CS, ~ Treatment | week_factor, mode = "df.error")
+
+comparisons = contrast(results, method = "pairwise", combine = TRUE, adjust = "bonferroni")
+
+comparisons
+
+plot(comparisons)
+
+confint(comparisons)
+```
+
+We see that at weeks 2 and 4, the control group signifcantly outperforms the treatment group, but in weeks 8, 12, and 16, that difference shrinks and in week 12 the treatment group actually did better than the control group. This supports the researchers hypothesis that blocking the hippocampus would hinder short-term memory but not affect long-term memory.

@@ -1,0 +1,154 @@
+---
+title: "Unit 11 Pre-Live"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(ISLR)
+library(ggplot2)
+library(Sleuth3)
+library(dplyr)
+```
+
+# Discussion 1
+
+```{r}
+table(Default$default)
+Default$default.num<-ifelse(Default$default=="Yes",1,0)
+#Sanity check
+table(Default$default.num,Default$default)
+# plot with span .4
+ggplot(Default,(aes(x=balance,y=default.num)))+geom_point()+geom_smooth(method="loess",span=.4)
+```
+
+## 1A
+
+```{r}
+ggplot(Default,(aes(x=balance,y=default.num)))+geom_point()+geom_smooth(method="loess",span=.1)
+```
+
+Both plots (with span 0.4 and span 0.1) show the same general relationship, but the plot with span 0.1 is more sensitive to local variance in the data, while the plot with span 0.4 is smoother.
+
+## 1B
+
+```{r}
+challenger = ex2011
+head(challenger)
+challenger$Failure.num <- ifelse(challenger$Failure == "Yes", 1, 0)
+ggplot(challenger, aes(x = Temperature, y = Failure.num)) +  geom_point() + geom_smooth(method = "loess")
+ggplot(challenger, aes(x = Temperature, y = Failure.num)) +  geom_point() + geom_smooth(method = "loess", span = 1)
+```
+
+Again, both plots show the same general trend (that failure is less likely as temperature rises) but the plot with span = 1 is much smoother and less sensitive to variance.
+
+## 1C
+
+```{r}
+mydata<-ex2011
+log.model<-glm(Failure~Temperature,data=mydata,family="binomial")
+coef(summary(log.model))
+```
+
+For every 1 degree decrease in temperature, the expected odds of O-ring failure decrease by approximately 15.75%.
+
+$$
+\text{Odds Ratio} = e^{-0.1713} \approx 0.8425
+$$
+
+$$
+1 - 0.8425 = 0.1575 = 15.75\%
+$$
+
+## 1D
+
+```{r}
+mydata$newFail<-factor(ifelse(mydata$Failure=="Yes","Failed","Survived"))
+#View(mydata)
+levels(mydata$newFail)
+levels(mydata$Failure)
+newlog.model<-glm(newFail~Temperature,data=mydata,family="binomial")
+coef(summary(newlog.model))
+```
+
+When the response variable is reversed, the coefficient for our predictor becomes positive, but otherwise is the same. This allows us to reframe the interpretation in terms of impact on expected average success rate: for every 1 degree increase in temperature, the expected odds of O-ring survival increase by approximately 18.6%.
+
+$$
+\text{Odds Ratio} = e^{0.1713} \approx 1.184
+$$
+
+$$
+1.184 - 1 = 0.184 = 18.4\% \text{ increase in odds of survival per 1°F increase}
+$$
+
+# Discussion 2
+
+## 2A
+
+```{r}
+cad<-read.csv("coronary.csv",stringsAsFactors = T)
+head(cad)
+```
+
+
+```{r, echo=F}
+library(dplyr)
+g2<-cad %>% 
+  group_by(ECG,CAD) %>%
+  summarise(cnt=n()) %>%
+  mutate(perc=round(cnt/sum(cnt),4))%>%
+  arrange(desc(perc))
+g2
+
+ggplot(g2[c(1,3,5),],aes(x=reorder(ECG,-perc),y=perc,colour=ECG))+
+  geom_bar(aes(fill=ECG),show.legend=T,stat="identity")+
+  ylab("Proportion of Disease ")+
+  xlab("ECG")
+
+
+g3<-cad %>% 
+  group_by(Sex,CAD) %>%
+  summarise(cnt=n()) %>%
+  mutate(perc=round(cnt/sum(cnt),4))
+g3
+
+ggplot(g3[c(2,4),],aes(x=reorder(Sex,-perc),y=perc,colour=Sex))+
+  geom_bar(aes(fill=Sex),show.legend=T,stat="identity")+
+  ylab("Proportion of Disease ")+
+  xlab("Sex")
+
+
+```
+
+Based on the plots above, having high ECG readings and being male are both positively correlated with coronary artery disease.
+
+## 2B
+
+```{r , echo=F}
+log.model<-glm(CAD~ECG,data=cad,family="binomial")
+coef(summary(log.model))
+```
+
+This model takes ECG = High as the baseline level, and compares the other levels to it. We see that being in the ECG = Low group is associated with an 82.9% decrease in the odds of coronary artery disease, which is statistically significant (p-value 0.018).
+
+$$
+\text{Odds Ratio}_{\text{Low vs. High}} = e^{-1.7636} \approx 0.171
+$$
+
+$$
+1 - 0.171 = 0.829 = 82.9\% \text{ lower odds of CAD for Low ECG compared to High}
+$$
+
+We see that being in the ECG = Medium group is associated with an 56.2% decrease in the odds of coronary artery disease, but this coefficient isn't statistically significant (p-value 0.271)
+
+$$
+\text{Odds Ratio}_{\text{Medium vs. High}} = e^{-0.8245} \approx 0.438
+$$
+
+$$
+1 - 0.438 = 0.562 = 56.2\% \text{ lower odds of CAD for Medium ECG compared to High}
+$$
+
+

@@ -1,0 +1,183 @@
+---
+title: "Unit 13 Pre-Live"
+author: "Eric Graham"
+date: "`r Sys.Date()`"
+output: 
+  html_document:
+    toc: true
+    toc_float: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(GGally)
+library(Sleuth3)
+library(dplyr)
+library(tidyr)
+library(jpeg)
+```
+
+# Discussion 1
+
+```{r cars}
+mydata<-ex1716
+head(mydata)
+names(mydata)
+#?ex1716  Run this for description.
+```
+
+## A
+
+```{r}
+mysummary <- mydata %>%
+  select(Fire, Theft, Age, Income,Race) %>% # select variables to summarise
+  summarise_each(funs(min = min, 
+                      q25 = quantile(., 0.25), 
+                      median = median, 
+                      q75 = quantile(., 0.75), 
+                      max = max,
+                      mean = mean, 
+                      sd = sd,
+                      variance= var))
+
+# reshape it using tidyr functions
+
+clean.summary <- mysummary %>% gather(stat, val) %>%
+  separate(stat, into = c("var", "stat"), sep = "_") %>%
+  spread(stat, val) %>%
+  select(var, min, max, mean, sd,variance) # reorder columns
+print(clean.summary)
+```
+
+```{r}
+ggpairs(mydata[, c("Fire", "Theft", "Age", "Income", "Race")])
+cor(mydata[, c("Fire", "Theft", "Age", "Income", "Race")])
+```
+
+We note that both Income has a very high mean and variance relative to Race, Theft, Age and Fire, which can cause a problem for PCA if not centered/scaled properly.
+
+## B
+
+```{r}
+pc.result<-prcomp(mydata[,2:6],scale.=FALSE)
+
+#Eigen Vectors
+pc.result$rotation
+
+#Eigen Values
+eigenvals<-pc.result$sdev^2
+eigenvals
+
+#Scree plot
+par(mfrow=c(1,2))
+plot(eigenvals,type="l",main="Scree Plot",ylab="Eigen Values",xlab="PC #")
+plot(eigenvals/sum(eigenvals),type="l",main="Scree Plot",ylab="Prop. Var. Explained",xlab="PC #",ylim=c(0,1))
+cumulative.prop<-cumsum(eigenvals/sum(eigenvals))
+lines(cumulative.prop,lty=2)
+
+```
+
+This bears out in the output of our eigenvector and scree plot: PC1 is dominated by the Income variable, which  has a very high variance compared to the others. The scree plot shows that PC1 accounts for a large part of the variance, but the other PCs explain much less. 
+
+## C
+
+```{r}
+pc.scores<-pc.result$x
+pc.scores<-data.frame(pc.scores,Vol=ex1716$Vol)
+
+mysummary = pc.scores %>%
+  select(PC1, PC2, PC3, PC4, PC5) %>%
+  summarise_all(list(
+    min = min,
+    q25 = ~quantile(., 0.25),
+    median = median,
+    q75 = ~quantile(., 0.75),
+    max = max,
+    mean = mean,
+    sd = sd,
+    variance = var))
+
+clean.summary = mysummary %>%
+  gather(stat, val) %>%
+  separate(stat, into = c("var", "stat"), sep = "_") %>%
+  spread(stat, val) %>%
+  select(var, min, max, mean, sd, variance)
+
+print(clean.summary)
+```
+
+Yes, the variance for each PC matches the eigenvalues output from the PCA.
+
+## D
+
+```{r}
+ggpairs(pc.scores[, c("PC1", "PC2", "PC3", "PC4", "PC5")])
+```
+
+## E
+
+```{r}
+pc.result<-prcomp(mydata[,2:6],scale.=TRUE)
+
+#Eigen Vectors
+pc.result$rotation
+
+#Eigen Values
+eigenvals<-pc.result$sdev^2
+eigenvals
+
+#Scree plot
+par(mfrow=c(1,2))
+plot(eigenvals,type="l",main="Scree Plot",ylab="Eigen Values",xlab="PC #")
+plot(eigenvals/sum(eigenvals),type="l",main="Scree Plot",ylab="Prop. Var. Explained",xlab="PC #",ylim=c(0,1))
+cumulative.prop<-cumsum(eigenvals/sum(eigenvals))
+lines(cumulative.prop,lty=2)
+```
+
+While PC1 (Income) still explains a large proportion of the total variance, it's down to ~55%, as opposed to the 99% of variance which it explained prior to scaling.
+
+# Discussion 2
+
+## 2.1
+
+```{r}
+photo<-readJPEG("Luna.jpg")
+dim(photo)
+attributes(photo)
+```
+
+## 2.2
+
+```{r}
+pcaR<-prcomp(photo[,,1],scale.=T)
+pcaG<-prcomp(photo[,,2],scale.=T)
+pcaB<-prcomp(photo[,,3],scale.=T)
+```
+
+## 2.3
+
+```{r}
+#Function here always assumes you are centering and scaling variables
+pc.approx<-function(pcres,num){
+  n<-nrow(pcres$x)
+  #X.approx<-(pcres$x[,1:num]%*%t(pcres$rotation[,1:num])+rep(pcres$center,each=n))/rep(pcres$scale,each=n)
+  X.approx<-rep(pcres$scale,each=n)*(pcres$x[,1:num]%*%t(pcres$rotation[,1:num]))+rep(pcres$center,each=n)
+  names(X.approx)<-names(pcres$center)
+  X.approx
+}
+
+```
+
+## 2.4
+
+```{r}
+pcaRGB<-list(pcaR,pcaG,pcaB)
+
+compImage<-sapply(pcaRGB,pc.approx,num=20,simplify='array')
+
+writeJPEG(compImage,"Luna_PC20.jpg")
+#File will be much smaller than original
+
+```
+
+![Compressed version of Luna.jpg](Luna_PC20.jpg)
